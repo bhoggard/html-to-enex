@@ -42,6 +42,9 @@ func main() {
 	fmt.Printf("Converting HTML files from: %s\n", *inputDir)
 	fmt.Printf("Output directory: %s\n\n", *outputDir)
 
+	// Counter for organizing files into subdirectories
+	fileCount := 0
+
 	// Walk through input directory recursively
 	err := filepath.Walk(*inputDir, func(path string, info os.FileInfo, err error) error {
 		if err != nil {
@@ -55,7 +58,10 @@ func main() {
 
 		// Process HTML files
 		if strings.ToLower(filepath.Ext(path)) == ".html" {
-			return processHTMLFile(path, *outputDir)
+			if err := processHTMLFile(path, *outputDir, fileCount); err != nil {
+				return err
+			}
+			fileCount++
 		}
 
 		return nil
@@ -65,10 +71,10 @@ func main() {
 		log.Fatalf("Error walking directory: %v", err)
 	}
 
-	fmt.Println("Conversion complete!")
+	fmt.Printf("\nConversion complete! Processed %d files.\n", fileCount)
 }
 
-func processHTMLFile(htmlPath, outputDir string) error {
+func processHTMLFile(htmlPath, outputDir string, fileCount int) error {
 	// Read HTML file
 	content, err := ioutil.ReadFile(htmlPath)
 	if err != nil {
@@ -85,9 +91,19 @@ func processHTMLFile(htmlPath, outputDir string) error {
 	// Create ENEX note
 	now := time.Now().UTC().Format("20060102T150405Z")
 
+	// Calculate subdirectory based on file count (100 files per directory)
+	subDirNum := (fileCount / 100) + 1
+	subDirName := fmt.Sprintf("%03d", subDirNum)
+	subDirPath := filepath.Join(outputDir, subDirName)
+
+	// Create subdirectory if it doesn't exist
+	if err := os.MkdirAll(subDirPath, 0755); err != nil {
+		return fmt.Errorf("failed to create subdirectory %s: %v", subDirPath, err)
+	}
+
 	// Generate output filename
 	outputFileName := fileNameWithoutExt + ".enex"
-	outputPath := filepath.Join(outputDir, outputFileName)
+	outputPath := filepath.Join(subDirPath, outputFileName)
 
 	// Escape title for XML
 	escapedTitle := escapeXML(title)
@@ -123,7 +139,7 @@ func processHTMLFile(htmlPath, outputDir string) error {
 		return fmt.Errorf("failed to write %s: %v", outputPath, err)
 	}
 
-	fmt.Printf("✓ Converted: %s -> %s\n", htmlPath, outputFileName)
+	fmt.Printf("✓ Converted: %s -> %s/%s\n", htmlPath, subDirName, outputFileName)
 	return nil
 }
 
